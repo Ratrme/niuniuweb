@@ -1,0 +1,166 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1344 850" fill="none">
+  <defs>
+    <filter id="ly-wash" x="-25%" y="-25%" width="150%" height="150%">
+      <feTurbulence type="fractalNoise" baseFrequency=".012 .018" numOctaves="2" seed="11" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="34" xChannelSelector="R" yChannelSelector="G"/>
+      <feGaussianBlur stdDeviation=".6"/>
+    </filter>
+    <filter id="ly-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter>
+    <linearGradient id="ly-bloom-a" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#b4e1e8"/><stop offset=".55" stop-color="#9bd3dd"/><stop offset="1" stop-color="#c9e9ec" stop-opacity=".15"/>
+    </linearGradient>
+    <linearGradient id="ly-bloom-b" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#cdecef"/><stop offset="1" stop-color="#9fd6df" stop-opacity=".35"/>
+    </linearGradient>
+    <linearGradient id="ly-wave-ink" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#4c95aa" stop-opacity=".05"/><stop offset=".25" stop-color="#4c95aa" stop-opacity=".6"/><stop offset=".75" stop-color="#4c95aa" stop-opacity=".5"/><stop offset="1" stop-color="#4c95aa" stop-opacity=".05"/>
+    </linearGradient>
+    <linearGradient id="ly-leaf" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#bdd9b5"/><stop offset=".52" stop-color="#8dba9b"/><stop offset="1" stop-color="#6e9f8c"/>
+    </linearGradient>
+    <linearGradient id="ly-leaf-2" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d1e5c6"/><stop offset="1" stop-color="#8ab59c"/>
+    </linearGradient>
+    <linearGradient id="ly-petal" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#f6c4d1"/><stop offset=".55" stop-color="#fce3e5"/><stop offset="1" stop-color="#fff7f2"/>
+    </linearGradient>
+    <linearGradient id="ly-petal-deep" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#e99bb3"/><stop offset=".6" stop-color="#f8c8d4"/><stop offset="1" stop-color="#fff3f0"/>
+    </linearGradient>
+    <radialGradient id="ly-halo">
+      <stop stop-color="#ffedba" stop-opacity=".55"/><stop offset="1" stop-color="#ffeece" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ly-pearl" x2=".28" y2="1">
+      <stop stop-color="#b4d9d9"/><stop offset=".42" stop-color="#fffbee"/><stop offset="1" stop-color="#afc7bd"/>
+    </linearGradient>
+    <linearGradient id="ly-honey" x2=".1" y2="1">
+      <stop stop-color="#ffedb0"/><stop offset=".54" stop-color="#f4ba59"/><stop offset="1" stop-color="#bf652d"/>
+    </linearGradient>
+    <g id="ly-koi">
+      <g fill="currentColor" fill-opacity=".68" stroke="currentColor" stroke-width=".65">
+        <path d="M19-8Q28-23 47-21Q44-13 31-6M21 9Q24 25 42 28Q40 17 32 9"/>
+        <path d="M85 26C95 30 99 15 121 16Q106 22 105 30Q119 28 130 39C111 34 102 49 85 31Z"/>
+      </g>
+      <path stroke="currentColor" stroke-width=".85" d="M24-9Q32-16 44-20M25 10Q28 20 40 26M90 29Q106 36 123 37M91 29Q101 26 114 19M90 30Q96 39 110 39"/>
+      <path d="M0 0C0-9 17-15 32-11C59-4 59 26 91 27L91 32C57 34 53 12 31 12C15 12 0 10 0 0Z"/>
+      <path d="M6-7Q13-3 9 5T19 10Q27 6 22-3L19-11Q12-11 6-7ZM28-8Q22 2 33 6L42 4L46-3Q36-12 28-8ZM46 11Q58 8 60 17L68 24Q61 28 54 21Z" fill="var(--ly-spot, #e66142)"/>
+      <path d="M19-8Q26 0 19 9M29-5Q43-4 55 12T82 28M1-2Q-7-4-6-7M1 2Q-5 9-8 6" stroke="currentColor" stroke-width=".95"/>
+      <circle cx="5" cy="-4.3" r="1.6" fill="#172d34"/><circle cx="5" cy="4.3" r="1.6" fill="#172d34"/>
+    </g>
+    <path id="ly-glint" d="M0-5Q.4 0 4 0Q0 .3 0 5Q-.4 0-4 0Q0-.4 0-5Z" fill="#f3d28d"/>
+    <path id="ly-petal-shape" d="M0 0C-10-11-11-26 0-40C11-26 10-11 0 0Z"/>
+    <g id="ly-leaf-shape">
+      <path d="M0 0 72-26A78 78 0 1 1 72 26Z" fill="url(#ly-leaf)"/>
+      <g stroke="#eef7e0" stroke-width="1.2" stroke-linecap="round" opacity=".5">
+        <path d="M0 0 68 25M0 0 42 60M0 0 0 73M0 0-42 60M0 0-69 25M0 0-71-19M0 0-47-56M0 0-6-73M0 0 37-63M0 0 66-31"/>
+      </g>
+      <circle r="3" fill="#eef7e0" opacity=".55"/>
+    </g>
+    <g id="ly-lotus">
+      <use href="#ly-petal-shape" transform="rotate(-74) scale(.82)" fill="url(#ly-petal-deep)" opacity=".85"/>
+      <use href="#ly-petal-shape" transform="rotate(74) scale(.82)" fill="url(#ly-petal-deep)" opacity=".85"/>
+      <use href="#ly-petal-shape" transform="rotate(-46) scale(1.02)" fill="url(#ly-petal)"/>
+      <use href="#ly-petal-shape" transform="rotate(46) scale(1.02)" fill="url(#ly-petal)"/>
+      <use href="#ly-petal-shape" transform="rotate(-20) scale(1.08)" fill="url(#ly-petal-deep)" opacity=".9"/>
+      <use href="#ly-petal-shape" transform="rotate(20) scale(1.08)" fill="url(#ly-petal-deep)" opacity=".9"/>
+      <use href="#ly-petal-shape" transform="scale(1.15)" fill="url(#ly-petal)"/>
+      <ellipse cx="0" cy="-7" rx="12" ry="4.2" fill="#f6d57d"/>
+      <g stroke="#e8bf58" stroke-width="1.1" stroke-linecap="round" opacity=".8">
+        <path d="M-6-8V-19M0-8V-22M6-8V-19M-10-6l-4-5M10-6l4-5"/>
+      </g>
+      <circle cx="-6" cy="-20" r="1.6" fill="#f7d987"/><circle cx="0" cy="-23" r="1.6" fill="#f7d987"/><circle cx="6" cy="-20" r="1.6" fill="#f7d987"/>
+    </g>
+    <g id="ly-fishnet">
+      <path d="M0 0C12-7 26-11 40-9" stroke="#3f8195" stroke-width="1.1" stroke-linecap="round" opacity=".35"/>
+    </g>
+  </defs>
+
+  <!-- 左下角：水色晕染和水波 -->
+  <g filter="url(#ly-soft)" opacity=".62">
+    <ellipse cx="78" cy="772" rx="168" ry="92" fill="url(#ly-bloom-a)"/>
+    <ellipse cx="246" cy="832" rx="120" ry="46" fill="url(#ly-bloom-b)"/>
+    <ellipse cx="48" cy="654" rx="60" ry="105" fill="#d4eff1" opacity=".8"/>
+    <ellipse cx="436" cy="832" rx="140" ry="42" fill="#bfe7eb" opacity=".55"/>
+  </g>
+  <g filter="url(#ly-wash)" opacity=".5">
+    <path d="M-24 678C48 640 124 644 186 686C244 726 236 786 190 810C126 838 38 826-24 792Z" fill="#b9e2e7"/>
+    <path d="M310 786C362 748 452 752 500 786C528 808 508 834 464 842C406 852 336 838 310 812Z" fill="#c6e9ec"/>
+  </g>
+
+  <g stroke="url(#ly-wave-ink)" stroke-width="1.7" stroke-linecap="round" opacity=".7">
+    <path d="M-30 560C74 512 132 626 242 598S380 522 474 568 604 662 742 618 898 540 1038 590 1210 636 1370 552"/>
+    <path d="M-30 578C90 532 146 642 252 616S386 544 478 586 612 678 746 637 902 558 1040 608 1212 650 1370 575" opacity=".52"/>
+    <path d="M-30 824C76 788 170 808 252 834S420 848 508 822 628 790 732 816" opacity=".7"/>
+  </g>
+
+  <!-- 涟漪 -->
+  <g stroke="#4c93a8" stroke-width="1.25" fill="none" opacity=".3">
+    <ellipse cx="114" cy="704" rx="148" ry="19"/>
+    <ellipse cx="114" cy="704" rx="100" ry="12" opacity=".7"/>
+    <ellipse cx="258" cy="800" rx="69" ry="9" opacity=".7"/>
+    <ellipse cx="420" cy="820" rx="56" ry="7" opacity=".55"/>
+    <path d="M-20 732C40 716 76 718 110 729M178 716C210 712 238 722 260 736"/>
+  </g>
+
+  <!-- 莲叶：只在左下留白处点缀，边缘用水彩扰动滤镜化开 -->
+  <g opacity=".78" filter="url(#ly-wash)">
+    <use href="#ly-leaf-shape" transform="translate(8 720) rotate(42) scale(.34)" opacity=".72"/>
+    <use href="#ly-leaf-shape" transform="translate(42 806) rotate(-15) scale(.78)"/>
+    <use href="#ly-leaf-shape" transform="translate(128 836) rotate(18) scale(.52)" opacity=".9"/>
+    <use href="#ly-leaf-shape" transform="translate(228 842) rotate(-32) scale(.34)" opacity=".6"/>
+  </g>
+
+  <!-- 锦鲤：一尾珍珠白、一尾蜜金色 -->
+  <circle cx="124" cy="628" r="55" fill="url(#ly-halo)" opacity=".8"/>
+  <use href="#ly-koi" transform="translate(22 612) rotate(-12) scale(.96)" fill="url(#ly-pearl)" color="#fff6dc" style="--ly-spot:#e66142"/>
+  <circle cx="264" cy="748" r="40" fill="url(#ly-halo)" opacity=".62"/>
+  <use href="#ly-koi" transform="translate(205 748) rotate(10) scale(.54 -.54)" fill="url(#ly-honey)" color="#ffe29c" style="--ly-spot:#ffe5a1"/>
+
+  <!-- 莲花与花苞 -->
+  <use href="#ly-lotus" transform="translate(82 752) scale(.78)"/>
+  <use href="#ly-lotus" transform="translate(186 832) rotate(13) scale(.46)"/>
+  <g transform="translate(24 762) rotate(-18)">
+    <use href="#ly-petal-shape" transform="rotate(-12) scale(.38)" fill="url(#ly-petal-deep)"/>
+    <use href="#ly-petal-shape" transform="rotate(15) scale(.4)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="rotate(1) scale(.46)" fill="url(#ly-petal-deep)" opacity=".85"/>
+  </g>
+
+  <!-- 飘落的花瓣 -->
+  <g opacity=".62">
+    <use href="#ly-petal-shape" transform="translate(308 154) rotate(146) scale(.42)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="translate(558 128) rotate(117) scale(.34)" fill="url(#ly-petal-deep)"/>
+    <use href="#ly-petal-shape" transform="translate(370 466) rotate(95) scale(.4)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="translate(470 506) rotate(150) scale(.32)" fill="url(#ly-petal-deep)"/>
+    <use href="#ly-petal-shape" transform="translate(585 446) rotate(60) scale(.33)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="translate(238 588) rotate(100) scale(.33)" fill="url(#ly-petal-deep)"/>
+    <use href="#ly-petal-shape" transform="translate(668 500) rotate(70) scale(.3)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="translate(706 150) rotate(130) scale(.4)" fill="url(#ly-petal-deep)"/>
+    <use href="#ly-petal-shape" transform="translate(1190 548) rotate(110) scale(.36)" fill="url(#ly-petal)"/>
+    <use href="#ly-petal-shape" transform="translate(1264 454) rotate(55) scale(.28)" fill="url(#ly-petal-deep)"/>
+  </g>
+
+  <!-- 金粉和萤光 -->
+  <g opacity=".88">
+    <use href="#ly-glint" transform="translate(316 196) scale(1.45)"/>
+    <use href="#ly-glint" transform="translate(632 120) scale(.95)"/>
+    <use href="#ly-glint" transform="translate(772 506) scale(1.05)"/>
+    <use href="#ly-glint" transform="translate(452 560) scale(.8)"/>
+    <use href="#ly-glint" transform="translate(552 708) scale(.9)"/>
+    <use href="#ly-glint" transform="translate(1050 616) scale(.8)"/>
+    <use href="#ly-glint" transform="translate(1152 286) scale(.65)"/>
+    <use href="#ly-glint" transform="translate(68 512) scale(.72)"/>
+    <use href="#ly-glint" transform="translate(892 470) scale(.58)"/>
+  </g>
+  <g fill="#edc776" opacity=".78">
+    <circle cx="282" cy="330" r="2.2"/><circle cx="342" cy="278" r="1.5"/><circle cx="590" cy="392" r="1.8"/>
+    <circle cx="514" cy="224" r="1.5"/><circle cx="696" cy="408" r="1.8"/><circle cx="748" cy="300" r="1.4"/>
+    <circle cx="64" cy="578" r="2.1"/><circle cx="204" cy="532" r="1.4"/><circle cx="326" cy="620" r="1.6"/>
+    <circle cx="520" cy="656" r="2"/><circle cx="640" cy="760" r="1.4"/><circle cx="996" cy="700" r="1.6"/>
+    <circle cx="1184" cy="628" r="1.4"/><circle cx="1292" cy="354" r="1.6"/><circle cx="1016" cy="98" r="1.5"/>
+    <circle cx="430" cy="702" r="1.2"/><circle cx="112" cy="592" r="1.3"/><circle cx="870" cy="626" r="1.5"/>
+  </g>
+  <g fill="#f7f0d8" opacity=".8">
+    <circle cx="386" cy="384" r="1.1"/><circle cx="542" cy="362" r=".9"/><circle cx="666" cy="578" r="1.3"/>
+    <circle cx="280" cy="706" r="1"/><circle cx="704" cy="666" r=".9"/><circle cx="936" cy="530" r="1.1"/>
+  </g>
+</svg>

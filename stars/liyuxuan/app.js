@@ -1,7 +1,6 @@
 (function () {
   'use strict';
 
-  if (!window.LyPondScene) document.body.classList.remove('ly-opening');
   var SLUG = 'liyuxuan';
   var view = document.getElementById('kzView');
   var liveEl = document.getElementById('lyLive');
@@ -9,26 +8,34 @@
   var lbTitle = document.getElementById('lbTitle');
   var lbBody = document.getElementById('lbBody');
   var toastEl = document.getElementById('kzToast');
-  var playerEl = document.getElementById('lyGlobalPlayer');
-  var audioEl = document.getElementById('lyGlobalAudio');
-  var playerTitle = document.getElementById('lyPlayerTitle');
-  var playerArtist = document.getElementById('lyPlayerArtist');
-  var playerQueue = document.getElementById('lySongQueue');
   var toastTimer = null;
   var refreshTimer = null;
-  var reflectionTimer = null;
-  var reflectionIndex = 0;
-  var songState = { songs: [], activeId: '', ready: false, error: '', serverActiveId: '' };
-  var ui = { clipPlat: 'all', galFilter: null, memeQ: '', memeCat: 'all', openMemeId: 0, submitKind: 'clip', selectedNoteId: 0, wallPage: 0 };
+  var deckTimer = null;
+  var deckAnimTimer = null;
+  var deckAnimating = false;
+  var deckSwipe = null;
+  var deckSwipedAt = 0;
+  var likedNoteIds = {};
+  var busyNoteLikes = {};
+  var ui = { clipPlat: 'all', galFilter: null, memeQ: '', memeCat: 'all', openMemeId: 0, submitKind: 'clip', submitTab: 'desktop', submitCategory: null, wallPage: 0, deckPhotos: null, deckOrder: [], deckQuotes: [], deckQuoteIndex: 0, deckPlaying: true, deckHover: false };
   var state = { data: null, route: 'home', realLoaded: false };
   var avatarUrl = '/stars/liyuxuan/assets/liyuxuan-avatar.jpg';
   var galleryLabels = { desktop: '横屏壁纸', mobile: '竖屏写真', fanart: '粉丝二创', stickers: '表情包' };
+  var DECK_SIZE = 5;
+  var RECENT_QUOTE_LIMIT = 10;
+  var RECENT_QUOTE_MAX_CHARS = 40;
+  var HOME_ROLE_LABEL = '户外主播';
+  var DECK_LINKS = [
+    { key: 'douyin', label: '抖音', href: 'https://www.douyin.com/user/MS4wLjABAAAApP2neXaMVpEydDVi7Da0lBVPYCJw0ChLpsbh7zKyUUQ?from_tab_name=main&vid=7719833646802984403' },
+    { key: 'hongguo', label: '红果', href: 'https://hongguoduanju.com/character/7581368389730309438' }
+  ];
+  ui.deckPlaying = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   function fmtDur(sec) { var s = Math.max(0, Math.round(Number(sec) || 0)); if (s <= 0) return '未开播'; if (s < 60) return '1 分钟'; var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h > 0 ? (m > 0 ? h + '小时' + m + '分' : h + '小时') : (m + ' 分钟'); }
   function fmtInt(n) { return (Number(n) || 0).toLocaleString('zh-CN'); }
   function toast(msg) { if (!toastEl) return; toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, 3200); }
-  function fallbackData() { return { star: { slug: SLUG, name: '鲤鱼炫', role: '牛牛传媒主播', badge_name: '电饭煲', room_id: '25294100', huya_url: 'https://www.huya.com/25294100', cover_url: '/stars/liyuxuan/cover.jpg', avatar_proxy: '/stars/liyuxuan/assets/liyuxuan-mascot.png', bio: '把直播间的高光、鱼塘里的水纹和水友写下的信，放进一座会呼吸的蓝色鱼塘。', live: { live_status: 'OFF', live_seconds: 0, chats: 0 } }, wallpapers: [], fanart: [], clips: [], stickers: [], memes: [], notes: [], notices: [], milestones: [], persona: [] }; }
+  function fallbackData() { return { star: { slug: SLUG, name: '鲤鱼炫', role: '牛牛传媒主播', category: 'CS2', badge_name: '电饭煲', room_id: '25294100', huya_url: 'https://www.huya.com/25294100', cover_url: '/stars/liyuxuan/cover.jpg', avatar_proxy: '/stars/liyuxuan/assets/liyuxuan-mascot.png', bio: '把直播间的高光、鱼塘里的水纹和水友写下的信，放进一座会呼吸的蓝色鱼塘。', live: { live_status: 'OFF', live_seconds: 0, chats: 0 } }, wallpapers: [], fanart: [], clips: [], stickers: [], memes: [], notes: [], notices: [], milestones: [], persona: [] }; }
   function normalizeData(d) { var base = fallbackData(); d = d && typeof d === 'object' ? d : {}; d.star = Object.assign(base.star, d.star || {}); d.star.avatar_proxy = avatarUrl; ['wallpapers', 'fanart', 'clips', 'stickers', 'memes', 'notes', 'notices', 'milestones', 'persona'].forEach(function (key) { d[key] = Array.isArray(d[key]) ? d[key] : []; }); return d; }
   function parseRoute() {
     var parts = location.hash.replace(/^#\/?/, '').split('?');
@@ -46,235 +53,519 @@
       ui.submitTab = ['desktop', 'mobile', 'fanart'].includes(params.get('tab')) ? params.get('tab') : 'desktop';
       ui.submitCategory = params.get('category');
     }
-    return ['home', 'archive', 'clips', 'wall', 'submit', 'song-admin'].includes(h) ? h : 'home';
+    return ['home', 'archive', 'clips', 'wall', 'submit'].includes(h) ? h : 'home';
   }
-  function syncNav() { document.querySelectorAll('[data-route]').forEach(function (a) { a.classList.toggle('is-on', a.getAttribute('data-route') === state.route); }); }
+  function syncNav() { document.querySelectorAll('[data-route]').forEach(function (a) { a.classList.toggle('is-on', a.getAttribute('data-route') === state.route); if (a.getAttribute('data-route') === state.route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
   function syncTopbar() { var topbar = document.getElementById('lyTopbar'); if (topbar) topbar.classList.toggle('is-scrolled', window.scrollY > 22); }
-  function updateLive(d) { if (!liveEl) return; var live = d.star && d.star.live ? d.star.live : {}; var on = live.live_status === 'ON'; liveEl.classList.toggle('is-on', on); liveEl.innerHTML = '<i></i><span>' + (on ? ('LIVE · ' + fmtDur(live.live_seconds)) : ('OFF AIR · 今日弹幕 ' + fmtInt(live.chats))) + '</span>'; }
-  function itemCount(d) { return (d.clips || []).length + (d.wallpapers || []).length + (d.fanart || []).length + (d.stickers || []).length + (d.memes || []).length; }
+  function updateLive(d) {
+    var room = (d.star && d.star.room_id) || '25294100';
+    var quickData = document.getElementById('lyQuickData');
+    if (quickData) quickData.href = '/data#/room/' + encodeURIComponent(room);
+    if (!liveEl) return;
+    var live = d.star && d.star.live ? d.star.live : {};
+    var on = live.live_status === 'ON';
+    liveEl.classList.toggle('is-on', on);
+    liveEl.innerHTML = '<i></i><span>ROOM ' + esc(room) + ' · ' + (on ? '开播中' : '未开播') + '</span>';
+    liveEl.title = on ? ('直播中 · ' + fmtDur(live.live_seconds)) : ('今日弹幕 ' + fmtInt(live.chats));
+  }
 
-  function activeSong() { return songState.songs.find(function (s) { return String(s.id) === String(songState.activeId); }) || songState.songs[0] || null; }
-  function songSrc(song) { return song && (song.audio_url || song.url) ? (song.audio_url || song.url) : ''; }
-  function songApi() { return '/api/cosmos/star/' + encodeURIComponent(SLUG) + '/songs'; }
-  function adminSongApi(id, action) { return '/api/admin/star/' + encodeURIComponent(SLUG) + '/songs' + (id ? '/' + encodeURIComponent(id) : '') + (action ? '/' + action : ''); }
+  /* ------------------------------------------------------------------ 首页刊头：随机图库画片与近期留言 */
+  function portraitWallpapers(d) {
+    return (d.wallpapers || []).filter(function (item) {
+      return item && item.aspect === 'mobile' && item.image_url;
+    });
+  }
 
-  function renderSongQueue() {
-    if (!playerQueue) return;
-    if (!songState.songs.length) {
-      playerQueue.innerHTML = '<p class="ly-player-empty">曲库还没有歌曲</p>';
-      return;
+  function pickDeckPhotos(d) {
+    var pool = portraitWallpapers(d);
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = pool[i];
+      pool[i] = pool[j];
+      pool[j] = tmp;
     }
-    playerQueue.innerHTML = songState.songs.map(function (song) {
-      return '<button type="button" class="ly-player-song' + (String(song.id) === String(songState.activeId) ? ' is-active' : '') + '" data-song-select="' + esc(song.id) + '"><b>' + esc(song.title || '未命名歌曲') + '</b><span>' + esc(song.artist || '鲤鱼炫鱼塘曲单') + '</span></button>';
-    }).join('');
+    return pool.slice(0, DECK_SIZE);
   }
 
-  function syncPlayer(forceSource) {
-    if (!playerEl) return;
-    playerEl.hidden = false;
-    var song = activeSong();
-    if (!song) {
-      playerTitle.textContent = songState.error ? '歌曲库暂时不可用' : '鱼塘还没有放歌';
-      playerArtist.textContent = songState.error || '前往每日一曲管理上传 MP3';
-      if (audioEl && audioEl.getAttribute('src')) { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); }
-      renderSongQueue();
-      return;
+  function quoteText(value) { return String(value || '').replace(/\s+/g, ' ').trim(); }
+
+  function pickRecentQuotes(notes) {
+    var serials = noteSerials(notes || []);
+    return (notes || []).slice().sort(function (a, b) {
+      return (Number(b.created_at) || 0) - (Number(a.created_at) || 0) || (Number(b.id) || 0) - (Number(a.id) || 0);
+    }).filter(function (note) {
+      var text = quoteText(note && note.content);
+      var length = Array.from(text).length;
+      return length > 0 && length <= RECENT_QUOTE_MAX_CHARS;
+    }).slice(0, RECENT_QUOTE_LIMIT).map(function (note) {
+      return {
+        id: note.id,
+        text: quoteText(note.content),
+        nick: String(note.nick || '水友').replace(/^@/, ''),
+        serial: serials[String(note.id)] || ''
+      };
+    });
+  }
+
+  function ensureHomeDeck(d) {
+    // 一次打开只抽一组；API 定时刷新时不重新洗牌。
+    if (!ui.deckPhotos || !ui.deckPhotos.length) {
+      ui.deckPhotos = pickDeckPhotos(d);
+      ui.deckOrder = ui.deckPhotos.map(function (_, i) { return i; });
+      ui.deckQuoteIndex = 0;
     }
-    playerTitle.textContent = song.title || '未命名歌曲';
-    playerArtist.textContent = song.artist || '鲤鱼炫鱼塘曲单';
-    var src = songSrc(song);
-    if (audioEl && src && (forceSource || audioEl.dataset.songId !== String(song.id))) {
-      var wasPlaying = !audioEl.paused;
-      audioEl.dataset.songId = String(song.id);
-      audioEl.src = src;
-      audioEl.load();
-      if (wasPlaying) audioEl.play().catch(function () {});
+    ui.deckQuotes = pickRecentQuotes(d.notes || []);
+    if (ui.deckQuotes.length) ui.deckQuoteIndex = ((ui.deckQuoteIndex % ui.deckQuotes.length) + ui.deckQuotes.length) % ui.deckQuotes.length;
+    else ui.deckQuoteIndex = 0;
+  }
+
+  function prefersReducedMotion() {
+    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  function resetHomeDeck() {
+    ui.deckPhotos = null;
+    ui.deckOrder = [];
+    ui.deckQuotes = [];
+    ui.deckQuoteIndex = 0;
+    ui.deckHover = false;
+    ui.deckPlaying = !prefersReducedMotion();
+  }
+
+  function deckPositionClass(position) {
+    return position === 0 ? 'is-front' : position === 1 ? 'is-next' : position === 2 ? 'is-prev' : 'is-back';
+  }
+
+  function stopDeckTimer() { if (deckTimer) { clearInterval(deckTimer); deckTimer = null; } }
+  function clearDeckAnimation() { if (deckAnimTimer) { clearTimeout(deckAnimTimer); deckAnimTimer = null; } deckAnimating = false; }
+
+  function startDeckTimer() {
+    stopDeckTimer();
+    if (!ui.deckPlaying || state.route !== 'home' || (ui.deckPhotos || []).length < 2 || !document.getElementById('lyDeckStage')) return;
+    deckTimer = setInterval(function () {
+      if (!ui.deckPlaying || document.hidden || state.route !== 'home' || ui.deckHover || deckAnimating) return;
+      advanceDeck(1);
+    }, 3800);
+  }
+
+  function paintDeckQuote() {
+    var q = document.getElementById('lyDeckQuote');
+    if (!q) return;
+    var quotes = ui.deckQuotes || [];
+    var item = quotes.length ? quotes[((ui.deckQuoteIndex % quotes.length) + quotes.length) % quotes.length] : null;
+    var author = document.getElementById('lyDeckQuoteAuthor');
+    if (item) {
+      q.textContent = '“' + item.text + '”';
+      q.setAttribute('data-note-id', String(item.id));
+      if (author) author.textContent = 'No.' + item.serial + ' · 来自 @' + item.nick;
+    } else {
+      q.textContent = '“烟火落进水面，池心有光”';
+      q.removeAttribute('data-note-id');
+      if (author) author.textContent = '蓝色鱼塘 · 等你留下第一句话';
     }
-    renderSongQueue();
   }
 
-  function syncHomeLiveCard(d) {
-    var card = document.querySelector('.ly-live-card');
-    if (!card || !d || !d.star) return;
-    var live = d.star.live || {}, on = live.live_status === 'ON';
-    var stateEl = card.querySelector('.ly-live-state');
-    if (stateEl) { stateEl.classList.toggle('is-on', on); stateEl.innerHTML = '<i></i>' + (on ? '开播中' : '休息中'); }
-    var values = { duration: on ? fmtDur(live.live_seconds) : '未开播', chats: fmtInt(live.chats), items: itemCount(d) + ' 项', room: d.star.room_id || '25294100', badge: d.star.badge_name || '电饭煲' };
-    card.querySelectorAll('[data-live-value]').forEach(function (el) { var key = el.getAttribute('data-live-value'); if (values[key] != null) el.textContent = values[key]; });
+  function syncDeckUi() {
+    var stage = document.getElementById('lyDeckStage');
+    if (!stage) return;
+    var cards = stage.querySelectorAll('[data-deck-card]');
+    if (!cards.length) return;
+    ui.deckOrder.forEach(function (photoIdx, pos) {
+      var card = stage.querySelector('[data-deck-card="' + photoIdx + '"]');
+      if (!card) return;
+      var photo = ui.deckPhotos[photoIdx] || {};
+      var title = photo.title || '图库画片';
+      card.className = 'ly-deck-card ' + deckPositionClass(pos);
+      card.tabIndex = pos === 0 ? 0 : -1;
+      if (pos === 0) card.removeAttribute('aria-hidden'); else card.setAttribute('aria-hidden', 'true');
+      card.setAttribute('aria-label', pos === 0 ? '下一张：' + title : '图库画片：' + title);
+      card.title = pos === 0 ? '点击翻到下一张' : '';
+    });
+    var active = ui.deckOrder[0];
+    view.querySelectorAll('[data-deck-jump]').forEach(function (dot) {
+      var on = Number(dot.getAttribute('data-deck-jump')) === active;
+      dot.classList.toggle('is-active', on);
+      dot.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var playBtn = view.querySelector('[data-deck-play]');
+    if (playBtn) {
+      playBtn.textContent = ui.deckPlaying ? '⏸' : '▶';
+      playBtn.setAttribute('aria-label', ui.deckPlaying ? '暂停自动轮播' : '继续自动轮播');
+      playBtn.setAttribute('aria-pressed', ui.deckPlaying ? 'true' : 'false');
+      playBtn.title = ui.deckPlaying ? '暂停自动轮播' : '继续自动轮播';
+    }
+    paintDeckQuote();
   }
 
-  function syncPlayerCollapse() {
-    if (!playerEl) return;
-    var collapsed = playerEl.classList.contains('is-collapsed');
-    var toggle = playerEl.querySelector('[data-player-collapse]');
-    var expand = playerEl.querySelector('[data-player-expand]');
-    if (toggle) { toggle.setAttribute('aria-expanded', String(!collapsed)); toggle.setAttribute('aria-label', collapsed ? '展开每日一曲' : '收起每日一曲'); toggle.textContent = collapsed ? '展开' : '收起'; }
-    if (expand) expand.hidden = !collapsed;
+  function advanceDeck(delta) {
+    var count = (ui.deckPhotos || []).length;
+    if (deckAnimating || count < 2) return;
+    var stage = document.getElementById('lyDeckStage');
+    if (!stage) return;
+    var front = stage.querySelector('[data-deck-card="' + ui.deckOrder[0] + '"]');
+    if (!front) return;
+    deckAnimating = true;
+    front.classList.add(delta >= 0 ? 'is-leaving-next' : 'is-leaving-prev');
+    deckAnimTimer = setTimeout(function () {
+      deckAnimTimer = null;
+      deckAnimating = false;
+      if (state.route !== 'home' || !document.getElementById('lyDeckStage')) return;
+      if (delta >= 0) ui.deckOrder = ui.deckOrder.slice(1).concat([ui.deckOrder[0]]);
+      else ui.deckOrder = [ui.deckOrder[count - 1]].concat(ui.deckOrder.slice(0, count - 1));
+      var quotes = ui.deckQuotes || [];
+      if (quotes.length) ui.deckQuoteIndex = ((ui.deckQuoteIndex + (delta >= 0 ? 1 : -1)) % quotes.length + quotes.length) % quotes.length;
+      syncDeckUi();
+      startDeckTimer();
+    }, 400);
   }
 
-  function reflectionImages(d) {
-    var remote = [].concat(Array.isArray(d.wallpapers) ? d.wallpapers : [], Array.isArray(d.fanart) ? d.fanart : []).map(function (x) { return x && x.image_url; }).filter(Boolean);
-    var local = [
-      '/stars/liyuxuan/assets/xuan/13442150756345319.webp',
-      '/stars/liyuxuan/assets/xuan/13442150799361294.webp',
-      '/stars/liyuxuan/assets/xuan/13442150816587100.webp',
-      '/stars/liyuxuan/assets/xuan/13442150825096785.webp',
-      '/stars/liyuxuan/assets/xuan/13442150831490544.webp'
-    ];
-    return remote.length ? remote.concat(local) : local;
+  function jumpDeck(target) {
+    var count = (ui.deckPhotos || []).length;
+    if (deckAnimating || !count || target < 0 || target >= count || ui.deckOrder[0] === target) return;
+    var guard = 0;
+    while (ui.deckOrder[0] !== target && guard++ < count) ui.deckOrder.push(ui.deckOrder.shift());
+    ui.deckQuoteIndex = target % Math.max(1, (ui.deckQuotes || []).length);
+    syncDeckUi();
+    startDeckTimer();
   }
 
-  function stopReflectionCarousel() { if (reflectionTimer) { clearInterval(reflectionTimer); reflectionTimer = null; } }
-  function startReflectionCarousel(d) {
-    stopReflectionCarousel();
-    if (state.route !== 'home') return;
-    var images = reflectionImages(d), frame = document.querySelector('.ly-reflection-frame'), img = document.getElementById('lyReflectionImage');
-    if (!img || !images.length) return;
-    var count = frame && frame.querySelector('[data-reflection-count]');
-    var setImage = function (nextIndex, animate) {
-      reflectionIndex = (nextIndex + images.length) % images.length;
-      img.classList.remove('is-changing');
-      if (animate) {
-        void img.offsetWidth;
-        var reveal = function () { img.classList.remove('is-changing'); };
-        img.addEventListener('load', reveal, { once: true });
-        setTimeout(reveal, 1200);
+  function toggleDeckPlay() {
+    ui.deckPlaying = !ui.deckPlaying;
+    syncDeckUi();
+    if (ui.deckPlaying) startDeckTimer(); else stopDeckTimer();
+  }
+
+  /* ------------------------------------------------------------------ 首页数据挑选 */
+  function platformName(platform) {
+    var names = { bilibili: 'B站', huya: '虎牙', douyin: '抖音', kuaishou: '快手' };
+    return names[String(platform || '').toLowerCase()] || '切片';
+  }
+  // 首页按真实播放量取前 4 条切片：1 条主推 + 3 条小卡。
+  function pickHomeClips(d, limit) {
+    return (d.clips || []).slice().sort(function (a, b) {
+      return (Number(b.play_count) || 0) - (Number(a.play_count) || 0) || (Number(b.pub_ts) || 0) - (Number(a.pub_ts) || 0);
+    }).slice(0, limit || 4);
+  }
+  function driftDisplayText(text) {
+    var chars = Array.from(text);
+    return chars.length > 32 ? chars.slice(0, 32).join('').replace(/\s+$/, '') + '…' : text;
+  }
+
+  // 每次渲染从全部真实留言中随机抽一组铺成三行；没有留言时为空态。
+  // 长留言也参与随机，只在胶囊里截短展示，点击后的弹窗始终读取完整原文。
+  function pickDriftNotes(d, limit) {
+    var seen = {};
+    var pool = [];
+    var notes = d.notes || [];
+    for (var i = 0; i < notes.length; i++) {
+      var note = notes[i];
+      var text = String(note.content || '').replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      var key = text + '|' + (note.nick || '');
+      if (seen[key]) continue;
+      seen[key] = true;
+      pool.push({
+        id: note.id,
+        text: text,
+        nick: String(note.nick || '水友').replace(/^@/, ''),
+        verified: Number(note.member_verified) === 1
+      });
+    }
+    for (var n = pool.length - 1; n > 0; n--) {
+      var j = Math.floor(Math.random() * (n + 1));
+      var tmp = pool[n];
+      pool[n] = pool[j];
+      pool[j] = tmp;
+    }
+    return pool.slice(0, limit || 15);
+  }
+  // 倒影图库首页只放 4 张最新竖屏图；按上传时间倒序。
+  function pickLatestPortraitWallpapers(d, limit) {
+    return portraitWallpapers(d).slice().sort(function (a, b) {
+      return (Number(b.created_at) || 0) - (Number(a.created_at) || 0) || (Number(b.id) || 0) - (Number(a.id) || 0);
+    }).slice(0, limit || 4);
+  }
+
+  function renderHomeDrift(pool) {
+    if (!pool.length) return '<p class="ly-home-empty">还没有漂流瓶，去留言墙写下第一句吧。</p>';
+    var durations = [72, 88, 80];
+    var rows = '';
+    for (var r = 0; r < 3; r++) {
+      var items = pool.slice(r * 5, r * 5 + 5);
+      if (!items.length) break;
+      var group = '';
+      var cloneGroup = '';
+      for (var i = 0; i < items.length; i++) {
+        var note = items[i];
+        // 只有通过虎牙认证的留言才用绿色强调，其余全部保持默认的冷白色。
+        var chipClass = 'ly-drift-chip' + (note.verified ? ' is-verified' : '');
+        var chipLabel = '查看 @' + note.nick + ' 的留言：' + note.text;
+        var chipBody = '<i class="ly-drift-dot" aria-hidden="true"></i><span class="ly-drift-text">' + esc(driftDisplayText(note.text)) + '</span><span class="ly-drift-author">@' + esc(note.nick) + '</span>';
+        group += '<button type="button" class="' + chipClass + '" data-note-id="' + esc(note.id) + '" aria-haspopup="dialog" aria-label="' + esc(chipLabel) + '">' + chipBody + '</button>';
+        // 无缝漂流需要一份副本；副本也要响应鼠标/触摸，否则漂到右半屏的留言点不动。
+        // 副本对读屏隐藏并移出 Tab 顺序，视觉和点击与原件完全一致。
+        cloneGroup += '<button type="button" class="' + chipClass + '" data-note-id="' + esc(note.id) + '" aria-haspopup="dialog" aria-label="' + esc(chipLabel) + '" tabindex="-1">' + chipBody + '</button>';
       }
-      img.src = images[reflectionIndex];
-      if (animate) img.classList.add('is-changing');
-      if (count) count.textContent = String(reflectionIndex + 1).padStart(2, '0') + ' / ' + String(images.length).padStart(2, '0');
+      rows += '<div class="ly-drift-row' + (r % 2 === 1 ? ' is-reverse' : '') + '">' +
+        '<div class="ly-drift-track" style="--drift-dur:' + durations[r] + 's">' +
+          '<div class="ly-drift-group">' + group + '</div>' +
+          '<div class="ly-drift-group" aria-hidden="true">' + cloneGroup + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+    return '<div class="ly-drift" id="lyHomeDrift" data-ly-drift>' + rows + '</div>';
+  }
+
+  function renderHomeSectionHead(id, index, title, href, linkLabel, actions) {
+    return '<div class="ly-sec-head">' +
+      '<div class="ly-sec-heading"><span class="ly-sec-index">' + index + '</span>' +
+      '<h2 class="ly-sec-title" id="' + id + '">' + title + '</h2></div>' +
+      '<div class="ly-sec-actions">' + (actions || '') +
+      '<a class="ly-sec-link" href="' + href + '">' + linkLabel + '<span class="ly-sec-arrow" aria-hidden="true">→</span></a></div>' +
+    '</div>';
+  }
+
+  function renderLatestPortrait(d) {
+    var items = pickLatestPortraitWallpapers(d, 4);
+    if (!items.length) return '<p class="ly-home-empty">竖屏写真还在整理中，先去图库看看其他作品吧。</p>';
+    return '<div class="ly-latest-grid">' + items.map(function (item) {
+      var title = item.title || '竖屏写真';
+      return '<button type="button" class="ly-latest-card" data-sm-lb="' + esc(item.id) + '" aria-label="' + esc('查看最新竖屏原图：' + title) + '">' +
+        '<img src="' + esc(item.image_url) + '" alt="' + esc(title) + '" loading="lazy">' +
+      '</button>';
+    }).join('') + '</div>';
+  }
+
+  function renderDeckLinks() {
+    var icons = {
+      douyin: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.6 3c.4 2.2 1.8 3.8 4 4.3v3.1a8.6 8.6 0 0 1-4-1.2v5.9a5.8 5.8 0 1 1-5.1-5.7v3.2a2.7 2.7 0 1 0 2 2.5V3h3.1Z"/></svg>',
+      hongguo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="14" r="6"/><path d="M12 8c0-2.5 1.4-4.2 4.2-4.5-.2 2.6-1.6 4.2-4.2 4.5Z"/></svg>'
     };
-    var step = function (delta) { setImage(reflectionIndex + delta, true); };
-    setImage(reflectionIndex, false);
-    if (frame) {
-      var previous = frame.querySelector('[data-reflection-prev]');
-      var next = frame.querySelector('[data-reflection-next]');
-      if (previous) previous.addEventListener('click', function (event) { event.stopPropagation(); step(-1); });
-      if (next) next.addEventListener('click', function (event) { event.stopPropagation(); step(1); });
-      var dragStart = null;
-      frame.addEventListener('pointerdown', function (event) {
-        if (event.target.closest('button') || (event.pointerType === 'mouse' && event.button !== 0)) return;
-        event.preventDefault();
-        dragStart = { x: event.clientX, id: event.pointerId };
-        frame.classList.add('is-dragging');
-        if (frame.setPointerCapture) frame.setPointerCapture(event.pointerId);
-      });
-      frame.addEventListener('pointerup', function (event) {
-        if (!dragStart) return;
-        var distance = event.clientX - dragStart.x;
-        dragStart = null;
-        frame.classList.remove('is-dragging');
-        if (Math.abs(distance) >= 42) step(distance < 0 ? 1 : -1);
-      });
-      frame.addEventListener('pointercancel', function () { dragStart = null; frame.classList.remove('is-dragging'); });
+    return '<nav class="ly-deck-links" aria-label="更多平台">' + DECK_LINKS.map(function (link) {
+      return '<a class="ly-deck-link is-' + link.key + '" href="' + esc(link.href) + '" target="_blank" rel="noopener noreferrer" aria-label="前往' + link.label + '（新窗口打开）">' +
+        '<span class="ly-deck-link-icon" aria-hidden="true">' + icons[link.key] + '</span>' +
+        '<span class="ly-deck-link-label">' + link.label + '</span></a>';
+    }).join('') + '</nav>';
+  }
+
+  function renderMasthead(star) {
+    var category = String(star.category || '').trim() || 'CS2';
+    var room = String(star.room_id || '').trim() || '25294100';
+    var huya = star.huya_url || ('https://www.huya.com/' + encodeURIComponent(room));
+    return '<section class="ly-masthead" aria-labelledby="lyHeroTitle">' +
+      '<div class="ly-masthead-headline">' +
+        '<h1 class="ly-masthead-title" id="lyHeroTitle">鲤鱼炫</h1>' +
+        '<span class="ly-masthead-seal" aria-hidden="true">鱼塘</span>' +
+      '</div>' +
+      '<div class="ly-masthead-pinyin" lang="en">LIYUXUAN</div>' +
+      '<p class="ly-masthead-slogan">电饭煲常相伴，炫宝天天开心</p>' +
+      '<p class="ly-masthead-meta">' +
+        '<span class="ly-masthead-kind"><span class="ly-masthead-category" id="lyHeroCategory">' + esc(category) + '</span><span class="ly-masthead-role">/' + HOME_ROLE_LABEL + '</span></span>' +
+        '<span class="ly-masthead-meta-sep" aria-hidden="true">·</span>' +
+        '<span class="ly-masthead-room">ROOM <span id="lyHeroRoom">' + esc(room) + '</span></span>' +
+      '</p>' +
+      '<div class="ly-masthead-actions">' +
+        '<a class="ly-mast-btn is-primary" href="' + esc(huya) + '" target="_blank" rel="noopener noreferrer"><span class="ly-mast-btn-play" aria-hidden="true"><svg viewBox="0 0 12 12" fill="currentColor"><path d="M3.2 1.7v8.6a.55.55 0 0 0 .85.46l6.5-4.3a.55.55 0 0 0 0-.92l-6.5-4.3a.55.55 0 0 0-.85.46Z"/></svg></span>前往直播间</a>' +
+        '<a class="ly-mast-btn" href="#/wall">去留言</a>' +
+      '</div>' +
+    '</section>';
+  }
+
+  function renderHomeDeck(star) {
+    var photos = ui.deckPhotos || [];
+    var quotes = ui.deckQuotes || [];
+    var quote = quotes.length ? quotes[((ui.deckQuoteIndex % quotes.length) + quotes.length) % quotes.length] : null;
+    var room = String(star.room_id || '').trim() || '25294100';
+    var live = star.live || {};
+    var liveOn = String(live.live_status || '').toUpperCase() === 'ON';
+    var liveMinutes = Math.max(0, Math.round((Number(live.live_seconds) || 0) / 60));
+    var liveChats = Math.max(0, Number(live.chats) || 0);
+    var quoteHtml = quote ? '“' + esc(quote.text) + '”' : '“这里还空着，等你留下第一句话。”';
+    var authorHtml = quote ? 'No.' + esc(quote.serial) + ' · 来自 @' + esc(quote.nick) : '蓝色鱼塘 · 电饭煲留言';
+    var left = '<div class="ly-deck-flank is-left">' +
+      '<div class="ly-deck-kicker">FAN NOTE · 电饭煲留言</div>' +
+      '<p class="ly-deck-quote" id="lyDeckQuote"' + (quote ? ' data-note-id="' + esc(quote.id) + '"' : '') + '>' + quoteHtml + '</p>' +
+      '<div class="ly-deck-author" id="lyDeckQuoteAuthor">' + authorHtml + '</div>' +
+      renderDeckLinks() +
+    '</div>';
+    var stage = '';
+    if (photos.length) {
+      var cards = photos.map(function (photo, i) {
+        var pos = ui.deckOrder.indexOf(i);
+        var title = photo.title || '图库画片';
+        var front = pos === 0;
+        return '<button type="button" class="ly-deck-card ' + deckPositionClass(pos) + '" data-deck-card="' + i + '"' +
+          (front ? '' : ' tabindex="-1" aria-hidden="true"') +
+          ' aria-label="' + esc((front ? '下一张：' : '图库画片：') + title) + '"' +
+          (front ? ' title="点击翻到下一张"' : '') + '>' +
+          '<img src="' + esc(photo.image_url) + '" alt="' + esc(title) + '" draggable="false" loading="eager" decoding="async">' +
+        '</button>';
+      }).join('');
+      stage = '<div class="ly-deck-stage" id="lyDeckStage" role="group" aria-roledescription="轮播" aria-label="随机图库画片，共 ' + photos.length + ' 张">' + cards + '</div>';
+    } else {
+      stage = '<div class="ly-deck-stage is-empty" id="lyDeckStage" role="group" aria-label="图库画片"><p class="ly-deck-empty">图库画片正在整理，请稍后再来。</p></div>';
     }
-    function beginRotation() {
-      if (!img.isConnected) return;
-      reflectionTimer = setInterval(function () {
-        if (document.hidden || state.route !== 'home') return;
-        step(1);
-      }, 6000);
-    }
-    if (document.body.classList.contains('ly-opening')) {
-      document.addEventListener('ly-pond-ready', beginRotation, { once: true });
-    } else beginRotation();
-  }
-
-  function loadSongs() {
-    return fetch(songApi(), { cache: 'no-store' }).then(function (r) {
-      return r.json().then(function (body) { if (!r.ok) throw new Error(body.error || '歌曲库读取失败'); return body; });
-    }).then(function (body) {
-      songState.songs = Array.isArray(body.songs) ? body.songs : [];
-      songState.serverActiveId = body.active_id || (songState.songs[0] && songState.songs[0].id) || '';
-      songState.activeId = songState.serverActiveId;
-      songState.ready = true;
-      songState.error = '';
-      syncPlayer(true);
-      return songState.songs;
-    }).catch(function (err) {
-      songState.ready = true;
-      songState.error = err.message || '歌曲库不可用';
-      syncPlayer(false);
-      return [];
-    });
-  }
-
-  function setPlayerSong(id, autoplay) {
-    var song = songState.songs.find(function (s) { return String(s.id) === String(id); });
-    if (!song) return;
-    songState.activeId = song.id;
-    syncPlayer(true);
-    if (autoplay && audioEl) audioEl.play().catch(function () {});
-  }
-
-  function stepPlayer(delta) {
-    if (!songState.songs.length) return;
-    var index = songState.songs.findIndex(function (s) { return String(s.id) === String(songState.activeId); });
-    if (index < 0) index = 0;
-    index = (index + delta + songState.songs.length) % songState.songs.length;
-    setPlayerSong(songState.songs[index].id, true);
-  }
-
-  function readFileDataUrl(file) {
-    return new Promise(function (resolve, reject) {
-      var reader = new FileReader();
-      reader.onload = function () { resolve(String(reader.result || '')); };
-      reader.onerror = function () { reject(new Error('MP3 文件读取失败')); };
-      reader.readAsDataURL(file);
-    });
+    var dots = photos.map(function (photo, i) {
+      var on = i === ui.deckOrder[0];
+      return '<button type="button" class="ly-deck-dot' + (on ? ' is-active' : '') + '" data-deck-jump="' + i + '" aria-label="查看第 ' + (i + 1) + ' 张画片" aria-pressed="' + (on ? 'true' : 'false') + '"></button>';
+    }).join('');
+    var hasControls = photos.length > 1;
+    var controls = hasControls ?
+      '<div class="ly-deck-controls">' +
+        '<button type="button" class="ly-deck-circle" data-deck-prev aria-label="上一张画片" title="上一张">←</button>' +
+        '<button type="button" class="ly-deck-circle" data-deck-next aria-label="下一张画片" title="下一张">→</button>' +
+        '<button type="button" class="ly-deck-circle" data-deck-play aria-label="' + (ui.deckPlaying ? '暂停自动轮播' : '继续自动轮播') + '" aria-pressed="' + (ui.deckPlaying ? 'true' : 'false') + '" title="' + (ui.deckPlaying ? '暂停自动轮播' : '继续自动轮播') + '">' + (ui.deckPlaying ? '⏸' : '▶') + '</button>' +
+      '</div>' +
+      '<div class="ly-deck-dots" role="group" aria-label="选择画片">' + dots + '</div>' : '';
+    var right = '<div class="ly-deck-flank is-right">' +
+      '<div class="ly-deck-kicker">ROOM · ' + esc(room) + '</div>' +
+      '<div class="ly-deck-live-stack">' +
+        '<div class="ly-deck-status' + (liveOn ? ' is-on' : '') + '"><span class="ly-deck-live-dot"></span><span>' + (liveOn ? '开播中' : '休息中') + '</span></div>' +
+        '<div class="ly-deck-stat">今日陪伴 <span class="ly-deck-num">' + fmtInt(liveMinutes) + '</span> 分钟</div>' +
+        '<div class="ly-deck-stat">弹幕 <span class="ly-deck-num">' + fmtInt(liveChats) + '</span> 条</div>' +
+      '</div>' +
+      '<div class="ly-deck-rule" aria-hidden="true"></div>' +
+      controls +
+    '</div>';
+    return '<section class="ly-deck-row" aria-label="精选画片与池边留言">' + left + stage + right + '</section>';
   }
 
   function renderHome(d) {
-    var s = d.star || {}, live = s.live || {}, liveOn = live.live_status === 'ON';
+    var notes = d.notes || [];
+    var star = d.star || {};
+    var driftPool = pickDriftNotes(d, 15);
+    ensureHomeDeck(d);
     return '<section class="ly-page ly-home-page" data-route-page="home">' +
-      '<div class="ly-home-left"><div class="ly-home-copy ly-enter-card"><h1><span class="ly-title-line">烟火落进水面，</span><span class="ly-title-line is-accent"><span class="ly-title-name">鲤鱼炫</span>正在池心发光</span></h1></div>' +
-      '<div class="ly-home-bottom"><div class="ly-bottle-cta"><span class="ly-bottle-emoji" aria-hidden="true">◌</span><div><b>池心有漂流瓶</b><small>点击进入水友留言湾</small></div><a href="#/wall" aria-label="进入漂流瓶留言湾">→</a></div></div>' +
-      '<div class="ly-home-extras ly-enter-card">' + window.NiuniuStarModules.renderHomeExtras(d) + '</div></div>' +
-      '<div class="ly-home-right"><aside class="ly-live-card ly-enter-card"><div class="ly-card-kicker">LIVE POND · 直播现场</div><div class="ly-live-state ' + (liveOn ? 'is-on' : '') + '"><i></i>' + (liveOn ? '开播中' : '休息中') + '</div><div class="ly-live-row"><span>直播时长</span><b data-live-value="duration">' + esc(liveOn ? fmtDur(live.live_seconds) : '未开播') + '</b></div><div class="ly-live-row"><span>今日弹幕</span><b data-live-value="chats">' + fmtInt(live.chats) + '</b></div><div class="ly-live-row"><span>已收录内容</span><b data-live-value="items">' + itemCount(d) + ' 项</b></div><div class="ly-live-row"><span>房间号</span><b data-live-value="room">' + esc(s.room_id || '25294100') + '</b></div><div class="ly-live-row"><span>粉丝牌</span><b data-live-value="badge">' + esc(s.badge_name || '电饭煲') + '</b></div><div class="ly-live-row"><span>当前水温</span><b>晴日 · 蓝</b></div></aside>' +
-      '<div class="ly-home-reflection ly-enter-card"><div class="ly-reflection-label">REFLECTIONS · 倒影图库</div><div class="ly-reflection-frame" tabindex="0" aria-label="倒影图库，可左右拖动切换图片"><img id="lyReflectionImage" alt="倒影图库轮播图片" loading="eager" draggable="false"><button type="button" class="ly-reflection-control is-prev" data-reflection-prev aria-label="上一张倒影">‹</button><button type="button" class="ly-reflection-control is-next" data-reflection-next aria-label="下一张倒影">›</button><span class="ly-reflection-count" data-reflection-count>01 / 01</span></div></div></div></section>';
+      '<div class="ly-home-wrap">' +
+        '<div class="ly-home-top">' + renderMasthead(star) + renderHomeDeck(star) + '</div>' +
+        '<section class="ly-home-section" id="lyHomeBottles" aria-labelledby="lyHomeBottlesTitle">' +
+          renderHomeSectionHead('lyHomeBottlesTitle', '01 / MESSAGES', '留言', '#/wall', '查看全部留言', '') +
+          renderHomeDrift(driftPool) +
+        '</section>' +
+        '<section class="ly-home-section" id="lyHomeGallery" aria-labelledby="lyHomeGalleryTitle">' +
+          renderHomeSectionHead('lyHomeGalleryTitle', '02 / GALLERY', '图库', '#/gallery', '查看全部图库', '') +
+          renderLatestPortrait(d) +
+        '</section>' +
+      '</div>' +
+    '</section>';
   }
 
+  /* ------------------------------------------------------------------ 漂流瓶详情弹窗 */
+  function findNoteById(id) {
+    var notes = (state.data && state.data.notes) || [];
+    for (var i = 0; i < notes.length; i++) {
+      if (String(notes[i].id) === String(id)) return notes[i];
+    }
+    return null;
+  }
+
+  // 留言编号按发布时间正序生成（最早 = 001），与数据库内部 id 无关。
+  function noteSerials(notes) {
+    var ordered = (notes || []).slice().sort(function (a, b) {
+      return (Number(a.created_at) || 0) - (Number(b.created_at) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0);
+    });
+    var serials = {};
+    ordered.forEach(function (note, index) {
+      serials[String(note.id)] = String(index + 1).padStart(3, '0');
+    });
+    return serials;
+  }
+
+  function paintNoteLike(note) {
+    var btn = document.getElementById('lyNoteLike');
+    if (!btn || !note) return;
+    var id = String(note.id);
+    var liked = !!likedNoteIds[id];
+    var likes = Number(note.likes) || 0;
+    btn.textContent = (liked ? '♥ 已心动 ' : '♥ 心动 ') + fmtInt(likes);
+    btn.classList.toggle('is-liked', liked);
+    btn.setAttribute('aria-pressed', liked ? 'true' : 'false');
+    btn.setAttribute('aria-label', '给这条留言送一颗爱心，当前 ' + fmtInt(likes) + ' 颗');
+    btn.disabled = !!busyNoteLikes[id];
+    btn.classList.toggle('is-sending', !!busyNoteLikes[id]);
+  }
+
+  function openNoteDetail(id) {
+    var dialog = document.getElementById('lyNoteDialog');
+    var note = findNoteById(id);
+    if (!dialog || !note) return;
+    dialog.dataset.noteId = String(note.id);
+    var serial = document.getElementById('lyNoteSerial');
+    if (serial) serial.textContent = noteSerials(state.data && state.data.notes)[String(note.id)] || '';
+    document.getElementById('lyNoteQuote').textContent = String(note.content || '');
+    document.getElementById('lyNoteAuthor').textContent = '来自 @' + String(note.nick || '水友').replace(/^@/, '');
+    var verified = document.getElementById('lyNoteVerified');
+    if (verified) verified.hidden = Number(note.member_verified) !== 1;
+    paintNoteLike(note);
+    document.body.classList.add('ly-note-open');
+    if (!dialog.open) dialog.showModal();
+  }
+
+  /* ------------------------------------------------------------------ 漂流瓶留言墙 */
   var BOTTLES_PER_PAGE = 12;
-  var bottleArt = '<span class="ly-bottle-float" aria-hidden="true">' +
-    '<span class="ly-bottle-cap"></span><span class="ly-bottle-glass">' +
-    '<span class="ly-bottle-paper"></span><span class="ly-bottle-shine"></span></span></span>';
-  function bottlePosition(index) { var positions = [[11, 18], [30, 11], [50, 19], [70, 12], [86, 26], [17, 47], [38, 43], [60, 42], [82, 52], [12, 73], [36, 72], [65, 71]]; return positions[index % positions.length]; }
-  function noteDetail(note) { if (!note) return '<div class="ly-wall-detail-empty"><span class="ly-bottle-big">◌</span><h3>点一只漂流瓶</h3><p>每一只瓶子里，都有水友写给鲤鱼炫的一句话。</p></div>'; var vBadge = Number(note.member_verified) === 1 ? ' <span class="ly-verified-badge">✓ 已认证虎牙</span>' : ''; return '<div class="ly-wall-detail-note"><div class="ly-detail-kicker">BOTTLE #' + String(note.id).padStart(2, '0') + '</div><h3>@' + esc(note.nick || '水友') + vBadge + '</h3><p>' + esc(note.content || '') + '</p><div class="ly-detail-foot"><span>' + esc(note.created_at ? new Date(note.created_at).toLocaleDateString('zh-CN') : '刚刚') + '</span><button type="button" class="ly-like-btn" data-sm-like="' + esc(note.id) + '">♥ ' + fmtInt(note.likes) + '</button></div></div>'; }
+  function fmtNoteDate(value) {
+    if (!value) return '';
+    var d = typeof value === 'number' || /^\d+$/.test(String(value)) ? new Date(Number(value)) : new Date(value);
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '.' + String(d.getDate()).padStart(2, '0');
+  }
   function renderWall(d) {
     var notes = Array.isArray(d.notes) ? d.notes : [];
     var totalPages = Math.max(1, Math.ceil(notes.length / BOTTLES_PER_PAGE));
     ui.wallPage = Math.max(0, Math.min(totalPages - 1, Number(ui.wallPage) || 0));
     var start = ui.wallPage * BOTTLES_PER_PAGE;
     var pageNotes = notes.slice(start, start + BOTTLES_PER_PAGE);
-    var selected = notes.find(function (n) { return Number(n.id) === Number(ui.selectedNoteId); }) || null;
-    var bottles = pageNotes.map(function (n, i) {
-      var pos = bottlePosition(i);
-      var nick = n.nick || '水友', content = n.content || '', mark = Number(n.member_verified) === 1 ? ' ✓' : '';
-      var edge = (pos[0] <= 14 ? ' is-edge-left' : (pos[0] >= 80 ? ' is-edge-right' : '')) + (pos[1] <= 26 ? ' is-edge-top' : '');
-      var placement = '--x:' + pos[0] + '%;--y:' + pos[1] + '%;--phase:-' + (i * 1370) + 'ms';
-      return '<button type="button" class="ly-drift-bottle' + edge + (selected && Number(selected.id) === Number(n.id) ? ' is-selected' : '') + '" data-ly-bottle="' + esc(n.id) + '" style="' + placement + '" aria-label="查看 @' + esc(nick) + ' 的漂流瓶">' +
-        bottleArt + '<span class="ly-bottle-nick">@' + esc(nick + mark) + '</span><span class="ly-bottle-tooltip"><span>' + esc('@' + nick + mark + '：' + content) + '</span></span></button>';
+    var serials = noteSerials(notes);
+    var cards = pageNotes.map(function (n) {
+      var content = esc(n.content || '');
+      var nick = esc(n.nick || '水友');
+      var verified = Number(n.member_verified) === 1 ? '<span class="ly-verified">✓ 已认证虎牙</span>' : '';
+      var date = esc(fmtNoteDate(n.created_at));
+      return '<article class="ly-note-card">' +
+        '<div class="ly-note-top"><span>BOTTLE NO.' + esc(serials[String(n.id)] || '') + '</span>' + verified + '</div>' +
+        '<p class="ly-note-content">' + content + '</p>' +
+        '<div class="ly-note-foot"><span class="ly-note-nick">@' + nick + '</span><span class="ly-note-date">' + date + '</span>' +
+          '<button type="button" class="ly-like-btn" data-sm-like="' + esc(n.id) + '">♥ ' + fmtInt(n.likes) + '</button></div>' +
+      '</article>';
     }).join('');
-    if (!bottles) bottles = '<button type="button" class="ly-drift-bottle is-empty" data-ly-empty-bottle aria-label="写下第一只漂流瓶">' + bottleArt + '<span class="ly-bottle-nick">第一只漂流瓶</span></button>';
     var pager = totalPages > 1
       ? '<div class="ly-wall-pager" role="navigation" aria-label="漂流瓶翻页">' +
-          '<button type="button" class="ly-pager-btn" data-wall-prev' + (ui.wallPage <= 0 ? ' disabled' : '') + '>‹ 上一批</button>' +
-          '<span class="ly-pager-info">' + (ui.wallPage + 1) + ' / ' + totalPages + ' 池</span>' +
-          '<button type="button" class="ly-pager-btn" data-wall-next' + (ui.wallPage >= totalPages - 1 ? ' disabled' : '') + '>下一批 ›</button>' +
-          '<button type="button" class="ly-pager-btn is-rand" data-wall-rand>换一批</button>' +
+          '<button type="button" class="ly-pager-btn" data-wall-prev' + (ui.wallPage <= 0 ? ' disabled' : '') + '>‹ 上一页</button>' +
+          '<span class="ly-pager-info">第 ' + (ui.wallPage + 1) + ' / ' + totalPages + ' 页 · 共 ' + fmtInt(notes.length) + ' 只</span>' +
+          '<button type="button" class="ly-pager-btn" data-wall-next' + (ui.wallPage >= totalPages - 1 ? ' disabled' : '') + '>下一页 ›</button>' +
         '</div>'
       : '';
-    var cleanName = String((d.star && d.star.name) || '鲤鱼炫').replace(/【牛牛】/g, '');
-    return '<section class="ly-page ly-wall-page" data-route-page="wall"><div class="ly-page-head"><div><div class="ly-kicker">DRIFT BOTTLE BAY · 漂流瓶湾</div><h1>把一句话，放进池心</h1><p>每池展示 12 只漂流瓶，点击瓶子查看完整留言，翻页可看全部。</p></div><span class="ly-count-badge">' + String(notes.length).padStart(2, '0') + ' 瓶</span></div><div class="ly-wall-grid"><div class="ly-wall-pond"><div class="ly-wall-water-label">' + esc(cleanName) + ' 的水友留言湾</div>' + bottles + (pager || '<div class="ly-wall-pond-hint">点一只瓶子查看留言</div>') + '</div><aside class="ly-wall-side"><div class="ly-wall-detail" id="lyWallDetail">' + noteDetail(selected) + '</div><form class="ly-wall-form" id="smWallForm"><div class="ly-card-kicker">THROW A BOTTLE · 投放一只新瓶</div><input class="ly-input sm-inp" name="nick" required maxlength="24" placeholder="你的昵称"><textarea class="ly-textarea sm-ta" name="content" required maxlength="240" placeholder="写下一句给 ' + esc(cleanName) + ' 的话"></textarea><button type="submit" class="ly-btn ly-btn-primary">放入漂流瓶 <span>↗</span></button></form></aside></div></section>';
+    return '<section class="ly-page ly-wall-page" data-route-page="wall">' +
+      '<div class="ly-page-head"><div><div class="ly-kicker">DRIFT BOTTLE BAY · 漂流瓶湾</div><h1>把一句话，放进池心</h1><p>每页 12 只漂流瓶，看见水友写给鲤鱼炫的话，也可以投一只新的。点一颗爱心，让这句话漂得更远。</p></div><span class="ly-count-badge">' + String(notes.length).padStart(2, '0') + ' 瓶</span></div>' +
+      '<div class="ly-wall-layout">' +
+        '<div class="ly-wall-main">' +
+          (notes.length ? '<div class="ly-wall-notes">' + cards + '</div>' + pager : '<div class="sm-empty"><h3>留言湾还空着</h3><p>写下第一只漂流瓶，把想说的话放进池心吧。</p></div>') +
+        '</div>' +
+        '<aside class="ly-wall-aside">' +
+          '<form class="ly-wall-form" id="smWallForm">' +
+            '<span class="ly-card-kicker">THROW A BOTTLE · 投一只新瓶</span>' +
+            '<h2 class="ly-form-title">写给鲤鱼炫的话</h2>' +
+            '<p class="ly-form-help">匿名水友也可以投递，请友善留言；违规内容会被管理员下架。</p>' +
+            '<label class="ly-sr-only" for="lyWallNick">你的昵称</label>' +
+            '<input class="ly-input sm-inp" id="lyWallNick" name="nick" required maxlength="24" placeholder="你的昵称" autocomplete="nickname">' +
+            '<label class="ly-sr-only" for="lyWallContent">留言内容</label>' +
+            '<textarea class="ly-textarea sm-ta" id="lyWallContent" name="content" required maxlength="240" placeholder="写下一句给鲤鱼炫的话"></textarea>' +
+            '<button type="submit" class="ly-btn ly-btn-primary">放入漂流瓶 <span aria-hidden="true">↗</span></button>' +
+          '</form>' +
+          '<div class="ly-wall-tip"><b>漂流瓶小贴士</b><br>留言提交后会立刻出现在留言湾，管理员会巡检违规内容。</div>' +
+        '</aside>' +
+      '</div>' +
+    '</section>';
   }
-  function renderInner(route, content) { var names = { archive: '鱼塘档案', clips: '水下切片', gallery: '倒影图库', submit: '投放投稿' }, english = { archive: 'ARCHIVE', clips: 'CLIPS', gallery: 'GALLERY', submit: 'SUBMIT' }; return '<section class="ly-page ly-inner-page" data-route-page="' + route + '"><div class="ly-page-head"><div><div class="ly-kicker">' + english[route] + ' · 鲤鱼炫鱼塘</div><h1>' + names[route] + '</h1><p>从池面往下看，直播档案、切片、写真和水友投稿都在这里沉着光。</p></div><span class="ly-watermark">LIYUXUAN / POND</span></div><div class="ly-inner-content">' + content + '</div></section>'; }
 
-  function renderSongAdmin() {
-    var list = songState.songs.map(function (s) { return '<article class="ly-song-admin-item"><div><b>' + esc(s.title) + '</b><span>' + esc(s.artist || '鲤鱼炫鱼塘曲单') + ' · ' + esc(s.date || '未标日期') + '</span></div><div class="ly-song-admin-actions"><button type="button" class="ly-mini-btn" data-song-set="' + esc(s.id) + '">' + (String(songState.serverActiveId) === String(s.id) ? '今日播放中' : '设为今日') + '</button><button type="button" class="ly-mini-btn is-danger" data-song-delete="' + esc(s.id) + '">删除</button></div></article>'; }).join('');
-    var authHint = songState.error && /401|登录|管理员/.test(songState.error) ? '<p class="ly-error">请先登录 <a href="/admin">后台管理员账号</a>，再上传或管理歌曲。</p>' : '';
-    return '<section class="ly-page ly-song-admin-page" data-route-page="song-admin"><div class="ly-page-head"><div><div class="ly-kicker">SONG ROOM · 每日一曲</div><h1>管理鱼塘里的歌</h1><p>上传 MP3（≤ 8MB）到服务器，选择今天播放的声音。</p></div><a class="ly-btn ly-btn-ghost" href="#/home">返回池面 <span>→</span></a></div><div class="ly-song-admin-grid"><form class="ly-song-form" id="lySongForm"><div class="ly-card-kicker">UPLOAD A TRACK</div><label>歌曲标题<input class="ly-input" name="title" required maxlength="80" placeholder="例如：晴天的鱼鳞"></label><label>演唱者 / 来源<input class="ly-input" name="artist" maxlength="60" placeholder="可填写歌手或曲目来源"></label><label>展示日期<input class="ly-input" name="date" type="date"></label><label>MP3 音源（≤ 8MB）<input class="ly-file" name="file" type="file" accept="audio/mpeg,.mp3" required></label><button type="submit" class="ly-btn ly-btn-primary">上传到服务器 <span>↗</span></button><p class="ly-form-note">仅总站长可上传 MP3（二进制流直写磁盘，上限 8MB）。为保护音乐版权，请仅上传原创、无版权或已获授权音频，勿上传翻唱或商用歌曲。上传前请先登录 <a href="/admin">后台管理员</a>。</p>' + authHint + '</form><div class="ly-song-list"><div class="ly-card-kicker">SERVER PLAYLIST · 服务器曲库</div>' + (songState.error && !authHint ? '<p class="ly-error">' + esc(songState.error) + '</p>' : '') + (list || '<p class="ly-muted">还没有歌曲，先上传一首 MP3。</p>') + '</div></div></section>';
+  /* ------------------------------------------------------------------ 公共页面壳 */
+  function renderInner(route, content) {
+    var names = { archive: '鱼塘档案', clips: '水下切片', gallery: '倒影图库', submit: '投放投稿' };
+    var english = { archive: 'ARCHIVE', clips: 'CLIPS', gallery: 'GALLERY', submit: 'SUBMIT' };
+    return '<section class="ly-page ly-inner-page" data-route-page="' + route + '"><div class="ly-page-head"><div><div class="ly-kicker">' + english[route] + ' · 鲤鱼炫鱼塘</div><h1>' + names[route] + '</h1><p>从池面往下看，直播档案、切片、写真和水友投稿都在这里沉着光。</p></div><span class="ly-watermark">LIYUXUAN / POND</span></div><div class="ly-inner-content">' + content + '</div></section>';
   }
 
+  /* ------------------------------------------------------------------ 档案 · 词条管理 */
   var canManageMemes = false;
   var permissionCheck = 0;
   var deletingMemes = new Set();
@@ -390,6 +681,7 @@
     return template.innerHTML;
   }
 
+  /* ------------------------------------------------------------------ 图库 / 切片 */
   // 这三份二创在接口中归为壁纸。按文件名识别，兼容相对路径和预览域名。
   var fanartFiles = new Set([
     'mxu5p1g3-934daa1d62d0.jpg',
@@ -517,6 +809,7 @@
     var custom = form.elements.category;
     var select = document.createElement('select');
     select.className = 'sm-sel';
+    select.style.marginTop = '6px';
     custom.before(select);
     custom.value = custom.defaultValue = '';
     custom.placeholder = '填写新分类，最多 20 个字';
@@ -638,72 +931,24 @@
     });
   }
 
+  /* ------------------------------------------------------------------ 总渲染 */
   function render() {
     if (!state.data || !window.NiuniuStarModules || !view) return;
-    stopReflectionCarousel();
+    stopDeckTimer();
+    clearDeckAnimation();
     syncNav(); updateLive(state.data); syncTopbar();
     var d = state.data, M = window.NiuniuStarModules, html = '';
     if (state.route === 'home') html = renderHome(d);
     else if (state.route === 'wall') html = renderWall(d);
-    else if (state.route === 'song-admin') html = renderSongAdmin();
     else if (state.route === 'archive') html = renderInner('archive', renderArchive(d, M));
     else if (state.route === 'clips' || state.route === 'gallery') html = renderInner(state.route, renderMedia(state.route, d, M));
     else if (state.route === 'submit') html = renderInner('submit', M.renderSubmitPage(d, ui));
     view.innerHTML = html;
     if (state.route === 'submit') bindSubmission(d);
     if (state.route === 'archive') syncMemeActions();
-    if (state.route === 'wall') bindWallBottles();
-    if (state.route === 'home') {
-      view.querySelectorAll('.sm-portal[href="#/clips"] .sm-p-t').forEach(function (title) {
-        if (title.textContent.startsWith('表情包仓库')) title.closest('a').href = '#/gallery?tab=stickers';
-      });
-      startReflectionCarousel(state.data);
-    }
-    if (state.route === 'home' && window.LyPondScene) window.LyPondScene.setMode('home');
-    if (state.route !== 'home' && state.route !== 'wall' && window.LyPondScene) window.LyPondScene.setMode('ambient');
-    if (state.route === 'wall' && window.LyPondScene) window.LyPondScene.setMode('wall');
-    syncPlayer(false);
-    if (playerEl) playerEl.classList.toggle('is-collapsed', state.route !== 'home');
-    syncPlayerCollapse();
+    if (state.route === 'home') { syncDeckUi(); startDeckTimer(); }
   }
 
-  function bindWallBottles() {
-    var notes = (state.data && Array.isArray(state.data.notes)) ? state.data.notes : [];
-    var bottleBtns = view.querySelectorAll('[data-ly-bottle]');
-    bottleBtns.forEach(function (button) {
-      button.addEventListener('click', function () {
-        var nextId = Number(button.getAttribute('data-ly-bottle')) || 0;
-        ui.selectedNoteId = nextId;
-        bottleBtns.forEach(function (btn) {
-          btn.classList.toggle('is-selected', Number(btn.getAttribute('data-ly-bottle')) === nextId);
-        });
-        var detail = document.getElementById('lyWallDetail');
-        if (detail) {
-          var selected = notes.find(function (n) { return Number(n.id) === nextId; }) || null;
-          detail.innerHTML = noteDetail(selected);
-          if (window.innerWidth < 900) {
-            detail.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-          }
-        }
-      });
-    });
-    var empty = view.querySelector('[data-ly-empty-bottle]');
-    if (empty) empty.addEventListener('click', function () { var input = view.querySelector('[name="nick"]'); if (input) input.focus(); });
-    var notesLen = (state.data && Array.isArray(state.data.notes) ? state.data.notes.length : 0);
-    var totalPages = Math.max(1, Math.ceil(notesLen / BOTTLES_PER_PAGE));
-    var prevBtn = view.querySelector('[data-wall-prev]');
-    var nextBtn = view.querySelector('[data-wall-next]');
-    var randBtn = view.querySelector('[data-wall-rand]');
-    if (prevBtn) prevBtn.addEventListener('click', function () { if (ui.wallPage > 0) { ui.wallPage--; render(); } });
-    if (nextBtn) nextBtn.addEventListener('click', function () { if (ui.wallPage < totalPages - 1) { ui.wallPage++; render(); } });
-    if (randBtn) randBtn.addEventListener('click', function () {
-      if (totalPages <= 1) return;
-      var next = ui.wallPage;
-      while (next === ui.wallPage) next = Math.floor(Math.random() * totalPages);
-      ui.wallPage = next;
-      render();
-    });
-  }
   function refreshStarData() {
     return fetch('/api/cosmos/star/' + encodeURIComponent(SLUG), { cache: 'no-store' })
       .then(function (r) { return r.json(); })
@@ -713,78 +958,61 @@
           state.realLoaded = true;
           state.data = normalizeData(fresh);
           updateLive(state.data);
-          syncHomeLiveCard(state.data);
           // 接口返回时只补齐分类，保留用户已填写的内容和已选择的文件。
           if (state.route === 'submit') {
             if (firstLoad && ui.submitKind === 'meme') populateMemeCategories(view.querySelector('#smSubmitForm'), state.data.memes);
           } else if (firstLoad) render();
-          else if (state.route === 'home' && !reflectionTimer) startReflectionCarousel(state.data);
+          else if (state.route === 'home' && !deckTimer) startDeckTimer();
         }
         return state.data;
       }).catch(function () { return state.data; });
   }
-  function openLightbox(item) { if (!lightboxDialog || !item) return; lbTitle.textContent = item.title || '倒影原图'; lbBody.innerHTML = '<img src="' + esc(item.image_url) + '" alt="' + esc(item.title) + '"><div style="margin-top:14px"><a class="ly-btn ly-btn-primary" href="' + esc(item.image_url) + '" download>下载原图</a></div>'; lightboxDialog.showModal(); }
 
-  function bindSongEvents() {
-    if (document._lySongBound) return;
-    document._lySongBound = true;
-    document.addEventListener('submit', function (e) {
-      if (!e.target || e.target.id !== 'lySongForm') return;
-      e.preventDefault();
-      var form = e.target, fd = new FormData(form), file = fd.get('file');
-      if (!file || !file.name || !/\.mp3$/i.test(file.name)) { toast('请选择 MP3 文件'); return; }
-      if (file.size > 8 * 1024 * 1024) { toast('MP3 文件不能超过 8MB'); return; }
-      var qs = new URLSearchParams({
-        title: String(fd.get('title') || '').trim(),
-        artist: String(fd.get('artist') || '').trim(),
-        date: String(fd.get('date') || '').trim(),
-      });
-      toast('正在流式上传 MP3 到服务器…');
-      fetch(adminSongApi() + '?' + qs.toString(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'audio/mpeg' },
-        body: file,
-      }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || '歌曲上传失败'); return j; }); }).then(function () { form.reset(); toast('歌曲已上传'); return loadSongs(); }).then(render).catch(function (err) { toast(err.message || '歌曲上传失败'); });
-    });
-    document.addEventListener('click', function (e) {
-      var toggle = e.target.closest('[data-song-toggle]');
-      if (toggle && audioEl) { if (audioEl.paused) audioEl.play().catch(function () {}); else audioEl.pause(); return; }
-      var prev = e.target.closest('[data-song-prev]'); if (prev) { stepPlayer(-1); return; }
-      var next = e.target.closest('[data-song-next]'); if (next) { stepPlayer(1); return; }
-      var queue = e.target.closest('[data-song-queue]'); if (queue && playerQueue) { playerQueue.hidden = !playerQueue.hidden; return; }
-      var collapse = e.target.closest('[data-player-collapse]'); if (collapse && playerEl) { playerEl.classList.toggle('is-collapsed'); syncPlayerCollapse(); return; }
-      var expand = e.target.closest('[data-player-expand]'); if (expand && playerEl) { playerEl.classList.remove('is-collapsed'); syncPlayerCollapse(); return; }
-      var select = e.target.closest('[data-song-select]'); if (select) { setPlayerSong(select.getAttribute('data-song-select'), true); if (playerQueue) playerQueue.hidden = true; return; }
-      var set = e.target.closest('[data-song-set]');
-      if (set) {
-        fetch(adminSongApi(set.getAttribute('data-song-set'), 'active'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || '切换失败'); return j; }); }).then(function () { toast('已切换今日歌曲'); return loadSongs(); }).then(render).catch(function (err) { toast(err.message || '切换失败'); });
-        return;
-      }
-      var del = e.target.closest('[data-song-delete]');
-      if (del) {
-        fetch(adminSongApi(del.getAttribute('data-song-delete')), { method: 'DELETE' }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || '删除失败'); return j; }); }).then(function () { toast('歌曲已删除'); return loadSongs(); }).then(render).catch(function (err) { toast(err.message || '删除失败'); });
-      }
-    });
-    if (audioEl) {
-      audioEl.addEventListener('play', function () { document.body.classList.add('ly-song-playing'); });
-      audioEl.addEventListener('pause', function () { document.body.classList.remove('ly-song-playing'); });
-      audioEl.addEventListener('ended', function () { stepPlayer(1); });
-    }
+  function openLightbox(item) {
+    if (!lightboxDialog || !item) return;
+    lbTitle.textContent = item.title || '倒影原图';
+    lbBody.innerHTML = '<img src="' + esc(item.image_url) + '" alt="' + esc(item.title || '原图') + '"><div style="margin-top:14px;text-align:center"><a class="ly-btn ly-btn-primary" href="' + esc(item.image_url) + '" download>下载原图</a></div>';
+    lightboxDialog.showModal();
   }
 
-  if (document.getElementById('lbClose')) document.getElementById('lbClose').onclick = function () { lightboxDialog.close(); };
-  var thanksDialog = document.getElementById('lyThanks');
-  document.getElementById('lyThanksTrigger').addEventListener('click', function () {
-    thanksDialog.showModal();
-    thanksDialog.querySelector('.ly-thanks-content').scrollTop = 0;
-  });
-  thanksDialog.querySelector('.ly-thanks-close').addEventListener('click', function () { thanksDialog.close(); });
-  thanksDialog.addEventListener('click', function (event) {
-    if (event.target === thanksDialog) thanksDialog.close();
-  });
-  window.addEventListener('hashchange', function () { if (thanksDialog.open) thanksDialog.close(); });
-  // 筛选仍由公共模块处理，地址同步后可直接分享或刷新当前分类。
+  /* ------------------------------------------------------------------ 首页、留言墙的视图内交互 */
   view.addEventListener('click', function (event) {
+    var scrollTarget = event.target.closest('[data-ly-scroll]');
+    if (scrollTarget) {
+      var target = document.getElementById(scrollTarget.getAttribute('data-ly-scroll'));
+      if (target) target.scrollIntoView({ behavior: (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+    var deckPrev = event.target.closest('[data-deck-prev]');
+    if (deckPrev) { advanceDeck(-1); return; }
+    var deckNext = event.target.closest('[data-deck-next]');
+    if (deckNext) { advanceDeck(1); return; }
+    var deckPlay = event.target.closest('[data-deck-play]');
+    if (deckPlay) { toggleDeckPlay(); return; }
+    var deckDot = event.target.closest('[data-deck-jump]');
+    if (deckDot) { jumpDeck(Number(deckDot.getAttribute('data-deck-jump'))); return; }
+    var deckCard = event.target.closest('[data-deck-card]');
+    if (deckCard) {
+      if (Date.now() - deckSwipedAt < 320) return;
+      if (String(deckCard.getAttribute('data-deck-card')) === String(ui.deckOrder[0])) advanceDeck(1);
+      return;
+    }
+    var noteChip = event.target.closest('[data-note-id]');
+    if (noteChip) {
+      if (window.__lyAmbientRipple && event.clientX) window.__lyAmbientRipple(event.clientX, event.clientY, true);
+      openNoteDetail(noteChip.getAttribute('data-note-id'));
+      return;
+    }
+    var wallPrev = event.target.closest('[data-wall-prev]');
+    if (wallPrev) { if (ui.wallPage > 0) { ui.wallPage--; render(); } return; }
+    var wallNext = event.target.closest('[data-wall-next]');
+    if (wallNext) {
+      var notesLen = state.data && Array.isArray(state.data.notes) ? state.data.notes.length : 0;
+      var totalPages = Math.max(1, Math.ceil(notesLen / BOTTLES_PER_PAGE));
+      if (ui.wallPage < totalPages - 1) { ui.wallPage++; render(); }
+      return;
+    }
+    // 筛选仍由公共模块处理，地址同步后可直接分享或刷新当前分类。
     var submit = event.target.closest('[data-sm-skind]');
     if (submit) {
       var kind = submit.dataset.smSkind;
@@ -802,16 +1030,125 @@
       history.replaceState(history.state, '', '#/gallery?tab=' + encodeURIComponent(tab));
     }
   });
+
+  // 首页随机画片：支持鼠标/触屏左右滑动，不拦截页面纵向滚动。
+  view.addEventListener('pointerdown', function (event) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (!event.target.closest('.ly-deck-stage')) return;
+    deckSwipe = { x: event.clientX, y: event.clientY, id: event.pointerId };
+  });
+  view.addEventListener('pointerup', function (event) {
+    if (!deckSwipe || event.pointerId !== deckSwipe.id) return;
+    var dx = event.clientX - deckSwipe.x, dy = event.clientY - deckSwipe.y;
+    var swiped = Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.15;
+    deckSwipe = null;
+    if (swiped) { deckSwipedAt = Date.now(); advanceDeck(dx < 0 ? 1 : -1); }
+  });
+  view.addEventListener('pointercancel', function () { deckSwipe = null; });
+  view.addEventListener('dragstart', function (event) { if (event.target.closest('.ly-deck-stage')) event.preventDefault(); });
+  view.addEventListener('keydown', function (event) {
+    if (!event.target.closest('.ly-deck-row')) return;
+    if (event.key === 'ArrowLeft') { event.preventDefault(); advanceDeck(-1); }
+    else if (event.key === 'ArrowRight') { event.preventDefault(); advanceDeck(1); }
+  });
+  view.addEventListener('pointerover', function (event) {
+    if (event.pointerType === 'touch') return;
+    if (event.target.closest && event.target.closest('.ly-deck-stage')) ui.deckHover = true;
+  });
+  view.addEventListener('pointerout', function (event) {
+    if (event.pointerType === 'touch') return;
+    if (!event.target.closest || !event.target.closest('.ly-deck-stage')) return;
+    if (!event.relatedTarget || !event.relatedTarget.closest || !event.relatedTarget.closest('.ly-deck-stage')) ui.deckHover = false;
+  });
+
+  /* ------------------------------------------------------------------ 背景色调切换 */
+  var themeToggle = document.getElementById('lyThemeToggle');
+  function syncThemeToggle() {
+    if (!themeToggle) return;
+    var dark = document.body.classList.contains('ly-dark');
+    themeToggle.textContent = dark ? '☀ 浅色' : '☾ 暗色';
+    themeToggle.setAttribute('aria-label', dark ? '切换为浅色背景' : '切换为深色背景');
+    themeToggle.setAttribute('aria-pressed', String(dark));
+    var themeColor = document.getElementById('lyThemeColor');
+    if (themeColor) themeColor.setAttribute('content', dark ? '#0c131c' : '#f5fbfb');
+  }
+  if (themeToggle) themeToggle.addEventListener('click', function () {
+    var dark = !document.body.classList.contains('ly-dark');
+    document.documentElement.classList.toggle('ly-dark', dark);
+    document.body.classList.toggle('ly-dark', dark);
+    try { localStorage.setItem('ly-theme', dark ? 'dark' : 'light'); } catch (e) {}
+    syncThemeToggle();
+  });
+  syncThemeToggle();
+
+  /* ------------------------------------------------------------------ 启动 */
+  if (document.getElementById('lbClose')) document.getElementById('lbClose').onclick = function () { lightboxDialog.close(); };
+  lightboxDialog.addEventListener('click', function (event) { if (event.target === lightboxDialog) lightboxDialog.close(); });
+  var noteDialog = document.getElementById('lyNoteDialog');
+  if (noteDialog) {
+    var noteClose = document.getElementById('lyNoteClose');
+    var noteLike = document.getElementById('lyNoteLike');
+    if (noteClose) noteClose.addEventListener('click', function () { noteDialog.close(); });
+    noteDialog.addEventListener('click', function (event) { if (event.target === noteDialog) noteDialog.close(); });
+    noteDialog.addEventListener('close', function () { document.body.classList.remove('ly-note-open'); });
+    if (noteLike) noteLike.addEventListener('click', function () {
+      var note = findNoteById(noteDialog.dataset.noteId);
+      if (!note) return;
+      var noteId = String(note.id);
+      if (busyNoteLikes[noteId]) return;
+      busyNoteLikes[noteId] = true;
+      noteLike.disabled = true;
+      noteLike.classList.add('is-sending');
+      fetch('/api/cosmos/wall/' + encodeURIComponent(noteId) + '/like', { method: 'POST', headers: { Accept: 'application/json' } })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (j) {
+            if (!r.ok || !j || !j.ok) {
+              var err = new Error((j && j.error) || '点赞失败');
+              err.status = r.status;
+              throw err;
+            }
+            return j;
+          });
+        })
+        .then(function (j) {
+          var latest = findNoteById(noteId) || note;
+          var likes = j.likes != null ? Number(j.likes) : (Number(latest.likes) || 0) + 1;
+          likedNoteIds[noteId] = true;
+          delete busyNoteLikes[noteId];
+          note.likes = likes;
+          latest.likes = likes;
+          if (noteDialog.dataset.noteId === noteId) {
+            paintNoteLike(latest);
+            noteLike.classList.remove('is-popping');
+            void noteLike.offsetWidth;
+            noteLike.classList.add('is-popping');
+          }
+          toast('爱心已送到');
+        })
+        .catch(function (err) {
+          delete busyNoteLikes[noteId];
+          if (noteDialog.dataset.noteId === noteId) paintNoteLike(findNoteById(noteId) || note);
+          toast(err && err.status === 429 ? '爱心送得太快啦，请稍后再试' : '爱心暂时没有送到，请稍后再试');
+        });
+    });
+  }
+  window.addEventListener('hashchange', function () {
+    if (noteDialog && noteDialog.open) noteDialog.close();
+    var previousRoute = state.route;
+    state.route = parseRoute();
+    if (previousRoute === 'home' && state.route !== 'home') resetHomeDeck();
+    checkMemeAccess();
+    render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   window.NiuniuStarModules.bindInteractions({ root: view, slug: SLUG, getData: function () { return state.data; }, ui: ui, rerender: render, toast: toast, openLightbox: openLightbox });
-  bindSongEvents();
-  window.addEventListener('hashchange', function () { state.route = parseRoute(); checkMemeAccess(); render(); window.scrollTo({ top: 0, behavior: 'instant' }); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkMemeAccess(); });
   window.addEventListener('scroll', syncTopbar, { passive: true });
-  state.route = parseRoute(); state.data = normalizeData(fallbackData()); render();
+  state.route = parseRoute();
+  state.data = normalizeData(fallbackData());
+  render();
   checkMemeAccess();
-  loadSongs().then(function () { if (state.route === 'song-admin') render(); else syncPlayer(false); });
   refreshStarData();
   refreshTimer = setInterval(function () { if (!document.hidden) refreshStarData(); }, 60000);
-  document.fonts && document.fonts.ready ? document.fonts.ready.then(function () { document.body.classList.remove('ly-font-pending'); document.body.classList.add('ly-font-ready'); }) : document.body.classList.add('ly-font-ready');
-  window.addEventListener('beforeunload', function () { clearInterval(refreshTimer); stopReflectionCarousel(); });
+  window.addEventListener('beforeunload', function () { clearInterval(refreshTimer); stopDeckTimer(); clearDeckAnimation(); });
 })();
